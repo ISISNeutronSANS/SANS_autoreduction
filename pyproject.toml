@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sans-autoreduction-service"
+version = "0.1.0"
+description = "Standalone local ISIS SANS run detection, reduction orchestration, and plotting API"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.27,<1", "pydantic-settings>=2.2,<3"]
+
+[project.optional-dependencies]
+nexus = ["h5py>=3.10,<4", "numpy>=1.26,<3"]
+dev = ["pytest>=8,<9", "httpx>=0.27,<1"]
+
+[tool.setuptools.packages.find]
+include = ["sans_service*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
