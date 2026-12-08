@@ -1,19 +1,39 @@
-# SANS Autoreduction Service
+# ISIS SANS Autoreduction Service
 
-A standalone Python service for discovering ISIS SANS NeXus files in a local directory, tracking runs and reductions, and exposing reduced HDF5/NeXus data through a documented HTTP API.
+## What this project does
 
-> **Reduction note:** SANS reduction is instrument- and facility-configuration-specific. This service provides the watcher, run/job registry, worker lifecycle, configurable Mantid-compatible runner, and plotting/data API. Configure `REDUCTION_COMMAND` with your validated local reduction wrapper; the service deliberately does not assume a universal SANS reduction recipe. The runner receives file/output/run placeholders as separate process arguments (no shell evaluation).
+This application is a **local service for keeping track of SANS data and reduction products**. It watches a folder that another process updates, waits for files changing, records basic run information in a small SQLite database, and provides an HTTP API for listing runs, requesting reductions, checking jobs, and retrieving plot-ready arrays from reduced files.
 
-## Quick start
+It is useful as a local integration layer between a data-delivery process, a SANS reduction program, and a plotting or analysis client. The API's interactive documentation is served at `/docs`.
 
-Requires Python 3.11+. Install the service and its optional NeXus/HDF5 support:
+The repository does **not** contain an ISIS SANS reduction procedure and does **not** import or call, e.g. Mantid itself. A run is not reduced just because the watcher finds it. To perform, e.g. a reduction, you must supply a local `REDUCTION_COMMAND` that invokes a reduction wrapper you have validated for your instrument, Mantid version, user files, and experimental configuration. The service passes the input path and output directory to that program and tracks its exit status.
+
+## Data flow
+
+1. An upstream process writes raw `.nxs`, `.h5`, or `.hdf5` files beneath `DATA_DIR`.
+2. The service scans the directory at `POLL_INTERVAL_SECONDS` intervals. It waits until the file's size has stayed unchanged for `FILE_STABILITY_SECONDS` before registering it. This helps avoid processing a file while it is still being copied; it is not proof that the upstream writer has finished correctly.
+3. The service records the file path, a stable run ID, instrument/run/title metadata, size, and timestamps in SQLite. Metadata are read from NeXus when `h5py` is installed; otherwise instrument and run number are guessed from the folder/file name.
+4. A user requests an operation (e.g. reduction) through the API. The service starts the configured command with the input file and a per-run output directory. It records queued/running/succeeded/failed state and captures the end of error output on failure.
+5. The reduction wrapper writes reduced HDF5/NeXus files under `OUTPUT_DIR/<run_id>/`. The API can list their datasets, return plot-ready JSON for scalar/1D/2D datasets, or serve a reduced file.
+
+The watcher does **not** infer SANS sample/transmission/direct/can relationships, decide which runs should be reduced, or launch reductions automatically. Those instrument-specific and operational decisions belong in a reduction wrapper.
+
+## Requirements and installation
+
+- Python 3.11 or newer.
+- Access to a local folder containing data. The service itself does not mount facility storage or obtain archive credentials.
+- `h5py` and `numpy` for reading NeXus metadata and serving plot data. Install the `nexus` extra below.
+- For actual reduction, a working Mantid/Sasview installation and a site-appropriate wrapper command. 
+
+From the repository root on Linux/macOS:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e '.[nexus]'
 cp .env.example .env
-```
+
 
 Edit `.env` to point `DATA_DIR` at the directory maintained by your upstream service. Set a separate `OUTPUT_DIR` for reduction products, then start the app:
 
